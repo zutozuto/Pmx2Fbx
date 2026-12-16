@@ -1,0 +1,89 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Collections.Generic;
+using System.Text;
+
+namespace PMX2FBX
+{
+    public static class TextureFiles
+    {
+        static bool IsImage(string path, string ext)
+        {
+            using var f = File.OpenRead(path);
+            if (f.Length < 18) return false;
+            var bytes = new byte[18];
+            if (f.Read(bytes,0,18) != 18) return false;
+            switch (ext)
+            {
+                case ".png": return BitConverter.ToString(bytes,0,8)=="89-50-4E-47-0D-0A-1A-0A";
+                case ".jpg": case ".jpeg": return bytes[0]==255 && bytes[1]==216 && bytes[2]==255;
+                case ".bmp": return bytes[0]==66 && bytes[1]==77;
+                case ".tga": return bytes[1]<=1 && new int[]{1,2,3,9,10,11}.Contains(bytes[2])
+                    && new int[]{8,16,24,32}.Contains(bytes[16]);
+                case ".dds": return Encoding.ASCII.GetString(bytes,0,4)=="DDS ";
+                default: return false;
+            }
+        }
+        static bool Link(string p) => (File.GetAttributes(p) & FileAttributes.ReparsePoint)!=0;
+
+        static string Source(string root,string relative)
+        {
+            if (string.IsNullOrWhiteSpace(relative) || relative.StartsWith("/") || relative.Contains(":")) return null;
+            string p=root;
+            foreach (var part in relative.Split('/'))
+            {
+                if (part=="." || part.Length==0) continue;
+                if (part==".." || part.TrimEnd(' ','.')!=part || part.IndexOfAny(Path.GetInvalidFileNameChars())>=0) return null;
+                p=Path.Combine(p,part);
+                if ((!File.Exists(p) && !Directory.Exists(p)) || Link(p)) return null;
+            }
+            return File.Exists(p) ? p : null;
+        }
+
+        public static string[] Prepare(PMXModel m,string source,string output,bool copy,Action<string> warn)
+        {
+            string root=Path.GetDirectoryName(Path.GetFullPath(source));
+            string folder=Path.Combine(output,"Textures");
+            var paths=new string[m.Textures.Length];
+            var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using var hash=SHA256.Create();
+            for (int i=0;i<paths.Length;i++)
+            {
+                string relative=m.Textures[i].Replace('\\','/');
+                string ext=Path.GetExtension(relative).ToLowerInvariant();
+                paths[i]="Textures/missing_"+i+".png";
+                string src=Source(root,relative);
+                if (src==null || !IsImage(src,ext))
+                {
+                    warn?.Invoke($"贴图 #{i} 缺失或格式、路径不受支持");
+                    continue;
+                }
+                if (!copy)
+                {
+                    paths[i]=relative.Replace("\"","_");
+                    continue;
+                }
+                Directory.CreateDirectory(folder);
+                if (Link(folder)) throw new IOException("不允许使用链接作为贴图输出目录");
+                string digest;
+                using(var f=File.OpenRead(src)) digest=BitConverter.ToString(hash.ComputeHash(f)).Replace("-","").Substring(0,16);
+                string baseName=Path.GetFileNameWithoutExtension(src);
+                if (baseName.Length>64) baseName="tex_"+i;
+                string name=RigPlan.Unique(baseName+"_"+digest,used,"tex_"+i)+ext;
+                string dest=Path.Combine(folder,name);
+                if (File.Exists(dest))
+                {
+                    if (Link(dest)) throw new IOException("目标贴图为链接");
+                    using var f=File.OpenRead(dest);
+                    if (!BitConverter.ToString(hash.ComputeHash(f)).Replace("-","").StartsWith(digest,StringComparison.Ordinal))
+                        throw new IOException("已有贴图被修改，已保留原文件 "+name);
+                }
+                else File.Copy(src,dest);
+                paths[i]="Textures/"+name;
+            }
+            return paths;
+        }
+    }
+}

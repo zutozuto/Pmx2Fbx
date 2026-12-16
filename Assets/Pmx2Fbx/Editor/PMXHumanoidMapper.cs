@@ -11,7 +11,7 @@ namespace PMX2FBX
         private static readonly Dictionary<HumanBodyBones, List<string>> PMXBoneCandidates =
             new Dictionary<HumanBodyBones, List<string>>
         {
-            { HumanBodyBones.Hips,            new List<string>{ "腰","グルーブ" } },
+            { HumanBodyBones.Hips,            new List<string>{ "腰","グルーブ","センター" } },
 
             { HumanBodyBones.Spine,           new List<string>{ "上半身" } },
             { HumanBodyBones.Chest,           new List<string>{ "上半身2" } },
@@ -19,12 +19,12 @@ namespace PMX2FBX
             { HumanBodyBones.Neck,            new List<string>{ "首" } },
             { HumanBodyBones.Head,            new List<string>{ "頭" } },
 
-            { HumanBodyBones.LeftShoulder,    new List<string>{ "左肩P" } },
+            { HumanBodyBones.LeftShoulder,    new List<string>{ "左肩","左肩P" } },
             { HumanBodyBones.LeftUpperArm,    new List<string>{ "左腕" } },
             { HumanBodyBones.LeftLowerArm,    new List<string>{ "左ひじ" } },
             { HumanBodyBones.LeftHand,        new List<string>{ "左手首" } },
 
-            { HumanBodyBones.RightShoulder,   new List<string>{ "右肩P" } },
+            { HumanBodyBones.RightShoulder,   new List<string>{ "右肩","右肩P" } },
             { HumanBodyBones.RightUpperArm,   new List<string>{ "右腕" } },
             { HumanBodyBones.RightLowerArm,   new List<string>{ "右ひじ" } },
             { HumanBodyBones.RightHand,       new List<string>{ "右手首" } },
@@ -86,7 +86,7 @@ namespace PMX2FBX
 
         public static int RuleCount => PMXBoneCandidates.Count;
 
-        public static bool ApplyMapping(string fbxAssetPath, out string outReason, out int matchCount, out List<string> missingHumanBones)
+        public static bool ApplyMapping(string fbxAssetPath, out string outReason, out int matchCount, out List<string> missingHumanBones, RigPlan plan = null, bool forceTPose = false, System.Action<string> notify = null)
         {
             outReason = null;
             matchCount = 0;
@@ -125,8 +125,10 @@ namespace PMX2FBX
                 var candidates = kv.Value;
                 Transform matched = null;
                 string matchedName = null;
-                foreach (string name in candidates)
+                foreach (string candidate in candidates)
                 {
+                    string name = candidate;
+                    if (plan != null && !plan.Aliases.TryGetValue(RigPlan.Key(candidate),out name)) continue;
                     Transform t;
                     if (allBones.TryGetValue(name, out t))
                     {
@@ -150,26 +152,40 @@ namespace PMX2FBX
                 matchCount++;
             }
 
+            foreach (var rule in PMXBoneCandidates)
+            {
+                int id = (int)rule.Key;
+                if (HumanTrait.RequiredBone(id) && !humanBones.Exists(h => h.humanName == HumanTrait.BoneName[id]))
+                {
+                    outReason = "缺少必需骨 " + rule.Key;
+                    return false;
+                }
+            }
             HumanDescription desc = importer.humanDescription;
             desc.human    = humanBones.ToArray();
             desc.skeleton = BuildSkeletonBones(root);
+            if (forceTPose)
+            {
+                RigTPose.Build(fbxPrefab,ref desc,false,out var poseStatus);
+                notify?.Invoke(poseStatus);
+            }
             importer.humanDescription = desc;
 
             EditorUtility.SetDirty(importer);
             importer.SaveAndReimport();
 
-            // 区分"完全没匹配" vs "部分匹配"
-            if (matchCount == 0)
+            var imported = AssetDatabase.LoadAssetAtPath<GameObject>(fbxAssetPath);
+            var avatar = imported?.GetComponent<Animator>()?.avatar;
+            if (avatar == null || !avatar.isValid || !avatar.isHuman)
             {
-                outReason = "没有任何骨骼被匹配，请确认模型使用的是 PMX 日文骨骼命名。";
-                Debug.LogError($"[PMXHumanoidMapper] 失败：{outReason} ({fbxAssetPath})");
+                outReason = "Unity 无法生成有效 Humanoid Avatar";
                 return false;
             }
 
             if (missingHumanBones.Count > 0)
             {
                 var sb = new StringBuilder();
-                sb.Append("部分 Humanoid 骨骼未匹配（Humanoid 映射保存了，已存在的别名）。缺失：");
+                sb.Append("缺少可选骨骼：");
                 sb.Append(string.Join(", ", missingHumanBones));
                 outReason = sb.ToString();
                 Debug.LogWarning($"[PMXHumanoidMapper] 部分成功 {matchCount}/{PMXBoneCandidates.Count}：{outReason} ({fbxAssetPath})");

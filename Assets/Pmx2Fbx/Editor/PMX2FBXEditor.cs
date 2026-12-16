@@ -4,9 +4,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-#if VRC_SDK_VRCSDK3
-using VRC.SDK3.Avatars.Components;
-#endif
+
 
 namespace PMX2FBX
 {
@@ -45,7 +43,7 @@ namespace PMX2FBX
             { "bone_jpen",   new[] { "日文+英文",          "日本語+英語",          "일본어+영어",        "Japanese+English" } },
             { "bone_hint0",  new[] { "始终使用 PMX 日文名（NameJP）", "常にPMX日本語名（NameJP）を使用", "항상 PMX 일본어 이름 사용 (NameJP)", "Always use PMX Japanese name (NameJP)" } },
             { "bone_hint1",  new[] { "始终使用 PMX 英文名（NameEN），无英文则用日文", "常にPMX英語名（NameEN）を使用、なければ日本語", "항상 PMX 영어 이름 사용 (NameEN), 없으면 일본어", "Always use PMX English name (NameEN), fallback to Japanese" } },
-            { "bone_hint2",  new[] { "格式为「日文 / 英文」", "形式は「日本語 / 英語」", "형식:「일본어 / 영어」", "Format: 「Japanese / English」" } },
+            { "bone_hint2",  new[] { "格式为「日文 _ 英文」", "形式は「日本語 / 英語」", "형식:「일본어 / 영어」", "Format: 「Japanese _ English」" } },
             { "btn_convert", new[] { "  开始转换  ",       "  変換開始  ",         "  변환 시작  ",       "  Start Convert  " } },
             { "btn_converting",new[]{"转换中…",            "変換中…",               "변환 중…",            "Converting…" } },
             { "warn_readme", new[] { "*使用前请仔细阅读并遵循模型附带的ReadMe/使用规则文档", "※使用前にモデルに含まれるReadMe/使用規則ドキュメントを必ずご確認ください", "*사용 전에 모델에 포함된 ReadMe/사용 규칙 문서를 반드시 확인해 주세요", "*Please carefully read and follow the model's ReadMe/usage rules document before use" } },
@@ -55,22 +53,44 @@ namespace PMX2FBX
             { "opt_blend_tip",new[]{"在 FBX 中写入空的形态键通道，多用于VRChat声捕设置（推荐开启）", "FBXに空白の形態キー（Delta=0）を書き込み、VRChat音声キャプチャ設定等多用途（推奨）", "FBX에 빈 형태 키(Delt a=0) 쓰기, VRChat 음성 캡처 설정 등에 활용 (권장)", "Write empty morph channels (Delta=0) to FBX, commonly used for VRChat voice capture setup (recommended)" } },
             { "blend_name",  new[] { "BlendShape 名称",    "BlendShape名",         "BlendShape 이름",     "BlendShape Name" } },
             { "blend_mesh",  new[] { "目标网格名称（留空=全部）", "対象メッシュ名（空欄=全て）", "대상 메시 이름 (비움=전체)", "Target Mesh Name (empty=all)" } },
+            { "binary_hint", new[]{"勾选：内置二进制 FBX，推荐 Unity 和 Blender。取消：ASCII 文本，方便排查；Blender 3.6 无法直接导入。两者单位均为米，无需 Autodesk SDK。","オン：バイナリ FBX（推奨）。オフ：確認用 ASCII。Blender 3.6 は ASCII 非対応。どちらもメートル単位です。","켜기: 바이너리 FBX 권장. 끄기: ASCII 텍스트. Blender 3.6은 ASCII를 지원하지 않습니다. 모두 미터 단위입니다.","On writes binary FBX for Unity and Blender. Off writes readable ASCII, unsupported by Blender 3.6. Both use metres and need no Autodesk SDK."} },
+            { "align_label",new[]{"按骨尾重建骨轴","ボーン軸を再構築","본 축 재구성","Align axes to tails"} },
+            { "align_hint",new[]{"勾选：用 PMX 骨尾和局部轴确定骨骼朝向，适合 Blender 编辑。取消：沿用旧版零局部旋转，适合依赖旧骨轴的动画。两者均保留关节位置和蒙皮权重。","オン：PMX の接続先とローカル軸から向きを計算。オフ：従来のローカル回転ゼロ。関節位置とウェイトは維持します。","켜기: PMX 꼬리와 로컬 축으로 방향을 계산합니다. 끄기: 기존 로컬 회전 0을 유지합니다. 관절 위치와 가중치는 유지됩니다.","On aligns bones to PMX tails and local axes for editing. Off uses zero local rotation for legacy clips. Both keep joint positions and weights."} },
+            { "tpose",new[]{"Rig 强制 T-Pose","T ポーズを適用","T 포즈 강제","Enforce Rig T-Pose"} },
+            { "tpose_hint",new[]{"勾选时用 Unity 校正 Humanoid 参考姿势，取消则保留原姿势。不会改写 FBX 绑定姿势。","Humanoid の基準姿勢のみを補正します。","Humanoid 기준 자세만 보정합니다.","Corrects the Humanoid reference pose only. The FBX bind pose stays intact."} },
+            { "view",new[]{"自动定位视角球","視点を自動配置","시점 자동 설정","Auto view position"} },
+            { "offset",new[]{"视角前移 (cm)","前方補正 (cm)","앞으로 (cm)","Forward offset (cm)"} },
+            { "vowels",new[]{"映射 AIUEO 元音","母音を割り当て","모음 매핑","Map AIUEO vowels"} },
+            { "approx",new[]{"近似补齐辅音","子音を近似","자음 근사","Approximate consonants"} },
+            { "vowel_hint",new[]{"优先保留标准口型。あいうえお → aa、ih、ou、E、oh。近似补齐会用静音和元音填充缺失辅音。","あいうえお → aa、ih、ou、E、oh。近似では無音と母音を子音にも使用します。","모음 매핑은 aa, ih, ou, E, oh입니다. 근사 시 무음과 모음으로 자음을 채웁니다.","AIUEO maps to aa, ih, ou, E, oh. Approximation reuses silence and vowels for missing consonants."} },
+            { "eye",new[]{"自动眼动","視線を設定","눈 움직임","Auto Eye Look"} },
+            { "eye_hint",new[]{"以左右眼各自的初始旋转为直视，以下角度相对角色的正前方。","左右の目の初期回転を直視として使用します。","각 눈의 초기 회전을 기준으로 합니다.","Each eye keeps its own initial local rotation for straight gaze."} },
+            { "up",new[]{"向上 (°)","上 (°)","위 (°)","Up (°)"} },
+            { "down",new[]{"向下 (°)","下 (°)","아래 (°)","Down (°)"} },
+            { "left",new[]{"向左 (°)","左 (°)","왼쪽 (°)","Left (°)"} },
+            { "right",new[]{"向右 (°)","右 (°)","오른쪽 (°)","Right (°)"} },
+            { "blink",new[]{"自动匹配眨眼","まばたき","눈 깜빡임","Auto blink"} },
+            { "need_shapes",new[]{"启用保留 BlendShape 才能映射原模型的口型和眨眼。","モーフを保持してください。","BlendShape를 유지하세요.","Keep BlendShape to map the original mouth and blink shapes."} },
         };
 
         private string T(string key) => UI.TryGetValue(key, out var arr) ? arr[(int)_lang] : key;
 
         string  _pmxPath      = "";
         string  _outputDir    = "Assets/Models";
+        bool _binary = true, _alignBones = true, _makePrefab = true;
+        LegChoice _left, _right;
         bool    _writeSkel    = true;
         bool    _writeMorphs  = true;
         bool    _flipZ        = true;
         bool    _autoTextures = true;
         bool    _addVRCComponent = false;
+        bool    _forceTPose = true;
+        [SerializeField] FaceSettings _face = new FaceSettings();
         bool    _autoHumanoidMap = true;
         int     _boneNameLang = 0;
-        bool    _addEmptyBlendShape = false;
-        string  _blendShapeName = "Blink";
-        string  _blendShapeMeshFilter = "";
+        bool    _addEmptyBlendShape = true;
+        string  _blendShapeName = "vrc.v_sil";
+
 
         Vector2 _scroll;
         string  _log          = "";
@@ -91,7 +111,7 @@ namespace PMX2FBX
         [MenuItem("PMX2FBX/PMX2FBX Converter", priority = 0)]
         public static void Open()
         {
-            var w = GetWindow<PMX2FBXEditor>(false, "PMX → FBX");
+            var w = GetWindow<PMX2FBXEditor>(false, "PMX → FBX  2.0");
             w.minSize = new Vector2(480, 600);
         }
 
@@ -163,10 +183,22 @@ namespace PMX2FBX
 
         static Texture2D MakeTex(Color col)
         {
-            var t = new Texture2D(1, 1);
+            var t = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
             t.SetPixel(0, 0, col);
             t.Apply();
             return t;
+        }
+
+        void OnDisable()
+        {
+            if (_styleCard != null) DestroyImmediate(_styleCard.normal.background);
+            if (_styleBtnMain != null)
+            {
+                DestroyImmediate(_styleBtnMain.normal.background);
+                DestroyImmediate(_styleBtnMain.hover.background);
+                DestroyImmediate(_styleBtnMain.active.background);
+            }
+            _stylesBuilt=false;
         }
 
         void OnGUI()
@@ -179,7 +211,7 @@ namespace PMX2FBX
             GUILayout.Space(16);
 
             // ── 标题 ──
-            GUILayout.Label("PMX → FBX", _styleTitle);
+            GUILayout.Label("PMX → FBX  2.0", _styleTitle);
             GUILayout.Label(T("title"), _styleSub);
             GUILayout.Space(4);
             GUILayout.Label("by: ずっと子都", EditorStyles.miniLabel);
@@ -218,21 +250,7 @@ namespace PMX2FBX
             // ── 输出路径 ──
             DrawSection(T("sec_out"));
             GUILayout.BeginVertical(_styleCard);
-            GUILayout.BeginHorizontal();
-            _outputDir = EditorGUILayout.TextField(_outputDir, GUILayout.ExpandWidth(true));
-            if (GUILayout.Button(T("select"), _styleBtnSec, GUILayout.Width(72)))
-            {
-                string p = EditorUtility.OpenFolderPanel("Select Output Folder", _outputDir, "");
-                if (!string.IsNullOrEmpty(p))
-                {
-                    string proj = Path.GetFullPath(Path.GetDirectoryName(Application.dataPath) ?? "");
-                    string pNorm = Path.GetFullPath(p);
-                    if (!string.IsNullOrEmpty(proj) && pNorm.StartsWith(proj, StringComparison.OrdinalIgnoreCase))
-                        p = pNorm.Substring(proj.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    _outputDir = p;
-                }
-            }
-            GUILayout.EndHorizontal();
+            _outputDir = OutputPath.Draw(_outputDir,_styleBtnSec,T("select"));
             GUILayout.Space(4);
             _autoTextures = EditorGUILayout.Toggle(T("auto_tex"), _autoTextures);
             GUILayout.EndVertical();
@@ -240,29 +258,63 @@ namespace PMX2FBX
             // ── 选项 ──
             DrawSection(T("sec_opt"));
             GUILayout.BeginVertical(_styleCard);
+            _binary = EditorGUILayout.Toggle(new GUIContent("Binary FBX",T("binary_hint")), _binary);
+            EditorGUILayout.HelpBox(T("binary_hint"),MessageType.None);
+            _makePrefab = EditorGUILayout.Toggle("创建 Prefab 并放入场景", _makePrefab);
             _writeSkel   = DrawToggle(T("opt_skel"), T("opt_skel_tip"), _writeSkel);
             GUILayout.Space(4);
             _writeMorphs = DrawToggle(T("opt_morph"), T("opt_morph_tip"), _writeMorphs);
             GUILayout.Space(4);
-            _autoHumanoidMap = DrawToggle(T("opt_human"), T("opt_human_tip"), _autoHumanoidMap);
+            using (new EditorGUI.DisabledScope(!_writeSkel))
+            {
+                _alignBones = EditorGUILayout.Toggle(new GUIContent(T("align_label"),T("align_hint")), _alignBones);
+                EditorGUILayout.HelpBox(T("align_hint"),MessageType.None);
+                _autoHumanoidMap = DrawToggle(T("opt_human"), T("opt_human_tip"), _autoHumanoidMap);
+                if (_autoHumanoidMap)
+                {
+                    _forceTPose = EditorGUILayout.Toggle(T("tpose"),_forceTPose);
+                    EditorGUILayout.HelpBox(T("tpose_hint"),MessageType.None);
+                    _left = (LegChoice)EditorGUILayout.EnumPopup("左腿",_left);
+                    _right = (LegChoice)EditorGUILayout.EnumPopup("右腿",_right);
+                    EditorGUILayout.HelpBox("Auto 按权重和层级选择。Standard 为普通链。混合权重请先使用菜单中的腿骨权重诊断。", MessageType.Info);
+                }
+            }
             GUILayout.Space(4);
             _flipZ       = DrawToggle(T("opt_flipz"), T("opt_flipz_tip"), _flipZ);
             GUILayout.Space(4);
-            _addVRCComponent = DrawToggle(T("opt_vrc"), T("opt_vrc_tip"), _addVRCComponent);
+            using (new EditorGUI.DisabledScope(!_makePrefab))
+                _addVRCComponent = DrawToggle(T("opt_vrc"), T("opt_vrc_tip"), _addVRCComponent);
             GUILayout.Space(4);
+            if (_makePrefab && _addVRCComponent)
+            {
+                EditorGUI.indentLevel++;
+                _face.viewpoint=EditorGUILayout.Toggle(T("view"),_face.viewpoint);
+                if (_face.viewpoint) _face.forwardCm=EditorGUILayout.Slider(T("offset"),_face.forwardCm,-5f,8f);
+                _face.vowels=EditorGUILayout.Toggle(T("vowels"),_face.vowels);
+                if (_face.vowels)
+                {
+                    _face.approximate=EditorGUILayout.Toggle(T("approx"),_face.approximate);
+                    EditorGUILayout.HelpBox(T("vowel_hint"),MessageType.None);
+                }
+                _face.eyes=EditorGUILayout.Toggle(T("eye"),_face.eyes);
+                if (_face.eyes)
+                {
+                    EditorGUILayout.HelpBox(T("eye_hint"),MessageType.None);
+                    _face.up=EditorGUILayout.Slider(T("up"),_face.up,0,35);
+                    _face.down=EditorGUILayout.Slider(T("down"),_face.down,0,35);
+                    _face.left=EditorGUILayout.Slider(T("left"),_face.left,0,45);
+                    _face.right=EditorGUILayout.Slider(T("right"),_face.right,0,45);
+                }
+                _face.blink=EditorGUILayout.Toggle(T("blink"),_face.blink);
+                if (!_writeMorphs && (_face.blink || _face.vowels))
+                    EditorGUILayout.HelpBox(T("need_shapes"),MessageType.Warning);
+                EditorGUI.indentLevel--;
+            }
             _addEmptyBlendShape = DrawToggle(T("opt_blend"), T("opt_blend_tip"), _addEmptyBlendShape);
             if (_addEmptyBlendShape)
             {
-                EditorGUI.indentLevel++;
-                EditorGUILayout.BeginHorizontal();
-                GUILayout.Label(T("blend_name"), GUILayout.Width(EditorStyles.label.CalcSize(new GUIContent(T("blend_name"))).x + 4));
-                _blendShapeName = EditorGUILayout.TextField(_blendShapeName);
-                EditorGUILayout.EndHorizontal();
-                EditorGUILayout.BeginHorizontal();
-                GUILayout.Label(T("blend_mesh"), GUILayout.Width(EditorStyles.label.CalcSize(new GUIContent(T("blend_mesh"))).x + 4));
-                _blendShapeMeshFilter = EditorGUILayout.TextField(_blendShapeMeshFilter);
-                EditorGUILayout.EndHorizontal();
-                EditorGUI.indentLevel--;
+                _blendShapeName = EditorGUILayout.TextField(T("blend_name"),_blendShapeName);
+                EditorGUILayout.HelpBox("默认 vrc.v_sil。空白键回到基础嘴型，基础姿势张嘴时需制作闭嘴表情。同名键保留。",MessageType.None);
             }
             GUILayout.Space(4);
             DrawBoneLangSelector();
@@ -342,49 +394,20 @@ namespace PMX2FBX
 
                 Log($"解析 PMX：{Path.GetFileName(_pmxPath)}", "#94A3B8");
                 PMXModel pmx = PMXParser.Parse(_pmxPath);
-                Log($"✓ 顶点: {pmx.Positions.Length}  三角面: {pmx.Faces.Length / 3}", "#4ADE80");
-                Log($"  材质: {pmx.Materials.Length}  骨骼: {pmx.Bones.Length}  BlendShape: {CountVMorphs(pmx)}", "#94A3B8");
+                Log($"✓ 顶点 {pmx.Positions.Length}  三角面 {pmx.Faces.Length / 3}", "#4ADE80");
+                Log($"  材质: {pmx.Materials.Length}  骨骼: {pmx.Bones.Length}  顶点表情 {CountVMorphs(pmx)}  组合候选 {Array.FindAll(pmx.Morphs,x=>x.Type==0).Length}", "#94A3B8");
 
-                string projectRoot = Path.GetFullPath(Path.GetDirectoryName(Application.dataPath) ?? "");
-                bool outputInProject = _outputDir.StartsWith("Assets", StringComparison.OrdinalIgnoreCase);
-                string absOut = outputInProject
-                    ? Path.GetFullPath(Path.Combine(projectRoot, _outputDir))
-                    : Path.GetFullPath(_outputDir);
-                if (outputInProject) Directory.CreateDirectory(absOut);
-
-                var texPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                if (_autoTextures)
-                {
-                    string pmxDir = Path.GetDirectoryName(_pmxPath) ?? "";
-                    foreach (string tp in pmx.Textures)
-                    {
-                        string fn = Path.GetFileName(tp.Replace('\\', '/'));
-                        string direct = Path.Combine(pmxDir, tp.Replace('/', Path.DirectorySeparatorChar));
-                        if (File.Exists(direct)) { texPaths[fn] = direct; continue; }
-                        string byName = Path.Combine(pmxDir, fn);
-                        if (File.Exists(byName)) { texPaths[fn] = byName; continue; }
-                        foreach (string sub in Directory.GetFiles(pmxDir, fn, SearchOption.AllDirectories))
-                        {
-                            texPaths[fn] = sub; break;
-                        }
-                    }
-                    int found = texPaths.Count;
-                    int total = pmx.Textures.Length;
-                    Log($"✓ 贴图: 找到 {found}/{total} 个", found == total ? "#4ADE80" : "#FAC775");
-                    if (found < total)
-                    {
-                        foreach (string tp in pmx.Textures)
-                        {
-                            string fn = Path.GetFileName(tp.Replace('\\', '/'));
-                            if (!texPaths.ContainsKey(fn)) Log($"  ⚠ 未找到: {fn}", "#FAC775");
-                        }
-                    }
-                }
-
+                string absOut = OutputPath.Resolve(_outputDir);
+                if (_addEmptyBlendShape && string.IsNullOrWhiteSpace(_blendShapeName))
+                    throw new ArgumentException("请填写静音形态键名称。");
+                Directory.CreateDirectory(absOut);
+                var plan = _writeSkel ? new RigPlan(pmx,_boneNameLang,_left,_right) : null;
+                if (plan != null) foreach (var msg in plan.Messages) Log(msg);
                 string outName = Path.GetFileNameWithoutExtension(_pmxPath) + ".fbx";
                 string outPath = Path.Combine(absOut, outName);
 
-                if (File.Exists(outPath))
+                bool overwrite=File.Exists(outPath);
+                if (overwrite)
                 {
                     if (!EditorUtility.DisplayDialog(
                         "文件已存在",
@@ -392,7 +415,7 @@ namespace PMX2FBX
                         "是",
                         "否"))
                     { Log("已取消转换。", "#FAC775"); return; }
-                    File.Delete(outPath);
+
                 }
 
                 Log("生成 FBX…", "#94A3B8");
@@ -403,98 +426,53 @@ namespace PMX2FBX
                     WriteRigidBodies = false,
                     FlipZ            = _flipZ,
                     OutputDir        = absOut,
-                    TexturePaths     = texPaths,
+                    Plan = plan, AlignBones = _alignBones,
+                    RelativeTextures = TextureFiles.Prepare(pmx,_pmxPath,absOut,_autoTextures,msg=>Log(msg,"#FAC775")),
                     BoneNameLang     = _boneNameLang
                 };
-                FBXWriter.Write(pmx, outPath, wopts);
-
-                long szKB = new FileInfo(outPath).Length / 1024;
-                Log($"✓ FBX 已写入：{ShortenPath(outPath)} ({szKB} KB)", "#4ADE80");
-
-                if (_addEmptyBlendShape)
+                bool binary = _binary;
+                ExportFile.Save(pmx,outPath,wopts,binary,
+                    _addEmptyBlendShape ? _blendShapeName.Trim() : null,null,overwrite);
+                Log($"✓ {(binary ? "Binary" : "ASCII")} FBX  {outPath}", "#4ADE80");
+                string relPath=OutputPath.AssetPath(outPath);
+                if (relPath==null)
                 {
-                    Log("写入空白 BlendShape…", "#94A3B8");
-                    try { AddEmptyBlendShapesToFbx(outPath); }
-                    catch (Exception bsex) { Log($"⚠ 写入空白 BlendShape 失败（已跳过）：{bsex.Message}", "#FAC775"); }
+                    Log("已导出到 Assets 外，跳过 Unity 导入与预制体。");
+                    return;
                 }
-
-                string relPath = "";
-                if (!string.IsNullOrEmpty(projectRoot) &&
-                    Path.GetFullPath(outPath).StartsWith(projectRoot, StringComparison.OrdinalIgnoreCase))
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                var importer=AssetImporter.GetAtPath(relPath) as ModelImporter;
+                if (importer==null) throw new IOException("未找到模型导入器");
+                importer.globalScale=1f;
+                importer.useFileScale=true;
+                importer.importBlendShapes=_writeMorphs || _addEmptyBlendShape;
+                importer.importBlendShapeNormals=ModelImporterNormals.Import;
+                importer.materialLocation = ModelImporterMaterialLocation.External;
+                importer.animationType = _writeSkel ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+                importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
+                importer.SaveAndReimport();
+                if (_autoHumanoidMap && plan!=null && !plan.NeedsChoice)
                 {
-                    Log("刷新 AssetDatabase…", "#94A3B8");
-                    AssetDatabase.Refresh();
-
-                    // 提取材质从 FBX 到 Materials 文件夹
-                    relPath = Path.GetFullPath(outPath).Substring(projectRoot.Length + 1).Replace(Path.DirectorySeparatorChar, '/');
-                    var importer = AssetImporter.GetAtPath(relPath) as ModelImporter;
-                    if (importer != null)
+                    importer = (ModelImporter)AssetImporter.GetAtPath(relPath);
+                    importer.animationType = ModelImporterAnimationType.Human;
+                    importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                    if (!PMXHumanoidMapper.ApplyMapping(relPath,out var reason,out int hits,out var missing,plan,_forceTPose,msg=>Log(msg)))
                     {
-                        importer.materialLocation = ModelImporterMaterialLocation.External;
-
-                        importer.animationType = ModelImporterAnimationType.Generic;
-                        importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
-                        AssetDatabase.WriteImportSettingsIfDirty(relPath);
-                        AssetDatabase.ImportAsset(relPath, ImportAssetOptions.ForceUpdate);
-
-                        var importer2 = AssetImporter.GetAtPath(relPath) as ModelImporter;
-                        if (importer2 != null)
-                        {
-                            importer2.animationType = ModelImporterAnimationType.Human;
-                            if (_autoHumanoidMap)
-                            {
-                                if (PMXHumanoidMapper.ApplyMapping(relPath, out string humanReason, out int humanHits, out var missingBones))
-                                {
-                                    if (missingBones != null && missingBones.Count > 0)
-                                    {
-                                        Log($"  ⚠ Humanoid 部分匹配: {humanHits}/{PMXHumanoidMapper.RuleCount}，缺失 {missingBones.Count} 项", "#FAC775");
-                                        EditorUtility.DisplayDialog(
-                                            "Humanoid 骨骼未完全匹配",
-                                            $"匹配到 {humanHits}/{PMXHumanoidMapper.RuleCount} 个骨骼。\n" +
-                                            $"以下骨骼未在模型中找到：\n\n• {string.Join("\n• ", missingBones)}\n\n" +
-                                            $"已尽量按『基础名 → D 系 → EX/IK』的优先级匹配（基本名优先）。如仍缺失，确认模型骨骼命名是否使用 PMX 日文名。",
-                                            "知道了");
-                                    }
-                                    else
-                                    {
-                                        Log($"✓ Humanoid骨骼自动映射: {humanHits}/{PMXHumanoidMapper.RuleCount}", "#4ADE80");
-                                    }
-                                }
-                                else
-                                {
-                                    Log($"  ⚠ Humanoid映射跳过: {humanReason}", "#FAC775");
-                                    EditorUtility.DisplayDialog(
-                                        "Humanoid 骨骼映射失败",
-                                        $"映射未应用（0 个匹配）。\n\n原因：\n{humanReason}\n\n" +
-                                        $"请确认模型使用的是 PMX 日文骨骼命名（腰 / 左足 / 左ひざ…）。",
-                                        "知道了");
-                                }
-
-                            }
-                            importer2.SaveAndReimport();
-                        }
-
-                        string matFolder = Path.Combine(absOut, "Materials");
-                        Log($"✓ 材质已提取至：{ShortenPath(matFolder)}", "#4ADE80");
+                        importer = (ModelImporter)AssetImporter.GetAtPath(relPath);
+                        importer.animationType=ModelImporterAnimationType.Generic;
+                        importer.avatarSetup=ModelImporterAvatarSetup.NoAvatar;
+                        importer.SaveAndReimport();
+                        Log("已回退到 Generic  "+reason,"#FAC775");
                     }
-                    else
-                    {
-                        Log($"⚠ 无法获取 FBX 导入器", "#FAC775");
-                    }
-
-                    // 创建预制体并实例化到场景
-                    GameObject prefabInstance = CreatePrefabAndInstantiate(relPath, outPath, absOut);
-                    if (prefabInstance != null)
-                    {
-                        Log("✓ 预制体已创建并放置到场景", "#4ADE80");
-                    }
-
-                    Log("✓ 导入完成！", "#4ADE80");
+                    else Log($"✓ Humanoid {hits}/{PMXHumanoidMapper.RuleCount}，缺少可选骨 {missing.Count}","#4ADE80");
                 }
-                else
-                {
-                    Log("输出目录在项目外，请手动导入 FBX。", "#FAC775");
-                }
+                var imported=AssetDatabase.LoadAssetAtPath<GameObject>(relPath);
+                if (!imported || (imported.GetComponentInChildren<SkinnedMeshRenderer>()==null &&
+                    imported.GetComponentInChildren<MeshFilter>()==null)) throw new IOException("FBX 导入后未找到网格。");
+                if (_writeSkel) Log(AvatarChecks.Report(imported,_addEmptyBlendShape ? _blendShapeName.Trim() : null));
+                if (_makePrefab && CreatePrefabAndInstantiate(relPath,outPath,wopts)==null)
+                    throw new IOException("未生成预制体，请检查控制台。");
+                Log("✓ 导入完成","#4ADE80");
             }
             catch (Exception ex)
             {
@@ -521,7 +499,7 @@ namespace PMX2FBX
             return "…" + p.Substring(p.Length - 52);
         }
 
-        GameObject CreatePrefabAndInstantiate(string relPath, string outPath, string absOut)
+        GameObject CreatePrefabAndInstantiate(string relPath, string outPath, FBXWriterOptions export)
         {
             GameObject fbxPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(relPath);
             if (fbxPrefab == null)
@@ -530,19 +508,13 @@ namespace PMX2FBX
                 return null;
             }
 
-            string prefabFolder = Path.Combine(absOut, "Prefabs");
+            string parentFolder=Path.GetDirectoryName(relPath).Replace(Path.DirectorySeparatorChar,'/');
+            string prefabFolder=parentFolder+"/Prefabs";
             if (!AssetDatabase.IsValidFolder(prefabFolder))
-            {
-                string projectPath = Path.GetFullPath(Path.GetDirectoryName(Application.dataPath) ?? "");
-                string absOutFull = Path.GetFullPath(absOut);
-                string parentFolder = absOutFull.Substring(projectPath.Length + 1).Replace(Path.DirectorySeparatorChar, '/');
-                AssetDatabase.CreateFolder(parentFolder, "Prefabs");
-            }
-
-            string prefabName = Path.GetFileNameWithoutExtension(outPath) + ".prefab";
-            string prefabRelPath = relPath.Replace(Path.GetFileName(relPath), "Prefabs/" + prefabName);
-
-            GameObject sceneInstance = CreateLinkedPrefabFromFBX(fbxPrefab, prefabRelPath, _addVRCComponent);
+                AssetDatabase.CreateFolder(parentFolder,"Prefabs");
+            string prefabName=Path.GetFileNameWithoutExtension(outPath)+".prefab";
+            string prefabRelPath=AssetDatabase.GenerateUniqueAssetPath(prefabFolder+"/"+prefabName);
+            GameObject sceneInstance = CreateLinkedPrefabFromFBX(fbxPrefab, prefabRelPath, _addVRCComponent,export);
             if (sceneInstance == null)
             {
                 Log($"⚠ 无法创建预制体", "#FAC775");
@@ -555,13 +527,14 @@ namespace PMX2FBX
             sceneInstance.transform.rotation = Quaternion.identity;
             sceneInstance.transform.localScale = Vector3.one;
 
+            Undo.RegisterCreatedObjectUndo(sceneInstance,"PMX2FBX");
             Selection.activeGameObject = sceneInstance;
             SceneView.lastActiveSceneView?.FrameSelected();
 
             return sceneInstance;
         }
 
-        GameObject CreateLinkedPrefabFromFBX(GameObject fbxPrefab, string prefabRelPath, bool addVRCComponent)
+        GameObject CreateLinkedPrefabFromFBX(GameObject fbxPrefab, string prefabRelPath, bool addVRCComponent, FBXWriterOptions export)
         {
             var previewScene = EditorSceneManager.NewPreviewScene();
             GameObject root = null;
@@ -590,8 +563,9 @@ namespace PMX2FBX
                     {
                         if (root.GetComponent(vrcType) == null)
                         {
-                            root.AddComponent(vrcType);
+                            var descriptor=root.AddComponent(vrcType);
                             Log(T("vrc_add_ok"), "#4ADE80");
+                            Log(AvatarFace.Setup(descriptor,_addEmptyBlendShape ? _blendShapeName.Trim() : "vrc.v_sil",export,_face));
                         }
                     }
                 }
@@ -618,4 +592,3 @@ namespace PMX2FBX
 
     }
 }
-

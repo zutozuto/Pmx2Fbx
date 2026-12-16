@@ -11,9 +11,9 @@ namespace PMX2FBX
         public Vector3[] Positions;
         public Vector3[] Normals;
         public Vector2[] UVs;
-        public int[]     BoneIndices; 
-        public float[]   BoneWeights; 
-        public int[]     Faces;       
+        public int[]     BoneIndices;
+        public float[]   BoneWeights;
+        public int[]     Faces;
 
         public string[]    Textures;
         public PMXMaterial[] Materials;
@@ -30,8 +30,8 @@ namespace PMX2FBX
         public float  SpecularPower;
         public Color  Ambient;
         public int    TextureIndex;
-        public int    FaceOffset; 
-        public int    FaceCount; 
+        public int    FaceOffset;
+        public int    FaceCount;
     }
 
     public class PMXBone
@@ -39,14 +39,20 @@ namespace PMX2FBX
         public string NameJP, NameEN;
         public Vector3 Position;
         public int ParentIndex;
+        public int TailIndex = -1, GrantIndex = -1;
+        public Vector3 TailOffset, FixedAxis, AxisX, AxisZ;
+        public float GrantWeight;
+        public ushort Flags;
         public List<int> Children = new List<int>();
     }
 
     public class PMXMorph
     {
         public string NameJP, NameEN;
-        public int Type; 
-        public PMXVertexOffset[] Offsets; 
+        public int Type;
+        public int[] GroupIds;
+        public float[] GroupWeights;
+        public PMXVertexOffset[] Offsets;
     }
 
     public struct PMXVertexOffset
