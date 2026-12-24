@@ -9,6 +9,9 @@ namespace PMX2FBX
 {
     public static class TextureFiles
     {
+        internal static readonly StringComparer PathComparer=Path.DirectorySeparatorChar=='\\'
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
         static bool IsImage(string path, string ext)
         {
             using var f = File.OpenRead(path);
@@ -42,27 +45,68 @@ namespace PMX2FBX
             return File.Exists(p) ? p : null;
         }
 
-        public static string[] Prepare(PMXModel m,string source,string output,bool copy,Action<string> warn)
+        internal static bool[] Referenced(PMXModel model)
+        {
+            var used = new bool[model.Textures.Length];
+            foreach (var mat in model.Materials)
+                if (mat.FaceCount > 0 && (uint)mat.TextureIndex < used.Length) used[mat.TextureIndex] = true;
+            return used;
+        }
+
+        internal static string Find(string root, string value)
+        {
+            string relative = (value ?? "").Replace('\\','/');
+            try
+            {
+                string src = Source(root,relative);
+                if (src == null || !IsImage(src,Path.GetExtension(src).ToLowerInvariant())) return null;
+                return src;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (ArgumentException) { return null; }
+            catch (NotSupportedException) { return null; }
+        }
+
+        internal static string[] Sources(PMXModel model,string source)
         {
             string root=Path.GetDirectoryName(Path.GetFullPath(source));
+            var paths=new string[model.Textures.Length];
+            var referenced=Referenced(model);
+            for (int i=0;i<paths.Length;i++)
+                if (referenced[i]) paths[i]=Find(root,model.Textures[i]);
+            return paths;
+        }
+
+        public static string[] Prepare(PMXModel m,string source,string output,bool copy,Action<string> warn)
+            => copy ? CopyUsed(m,Sources(m,source),new MaterialPlan(m.Materials),output,warn)
+                    : new string[m.Textures.Length];
+
+        internal static string[] CopyUsed(PMXModel m,string[] sources,MaterialPlan plan,string output,Action<string> warn)
+        {
             string folder=Path.Combine(output,"Textures");
             var paths=new string[m.Textures.Length];
-            var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var referenced=new bool[paths.Length];
+            foreach (int part in plan.FirstPart)
+            {
+                int id=m.Materials[part].TextureIndex;
+                if ((uint)id<paths.Length) referenced[id]=true;
+            }
+            var existing=new Dictionary<string,string>(PathComparer);
             using var hash=SHA256.Create();
             for (int i=0;i<paths.Length;i++)
             {
-                string relative=m.Textures[i].Replace('\\','/');
-                string ext=Path.GetExtension(relative).ToLowerInvariant();
-                paths[i]="Textures/missing_"+i+".png";
-                string src=Source(root,relative);
-                if (src==null || !IsImage(src,ext))
+                if (!referenced[i]) continue;
+                string src=sources[i];
+                if (src==null)
                 {
-                    warn?.Invoke($"贴图 #{i} 缺失或格式、路径不受支持");
+                    warn?.Invoke($"未找到可用主贴图 #{i}  {m.Textures[i]}");
                     continue;
                 }
-                if (!copy)
+                string ext=Path.GetExtension(src).ToLowerInvariant();
+                if (existing.TryGetValue(src,out string cached))
                 {
-                    paths[i]=relative.Replace("\"","_");
+                    paths[i]=cached;
                     continue;
                 }
                 Directory.CreateDirectory(folder);
@@ -71,7 +115,9 @@ namespace PMX2FBX
                 using(var f=File.OpenRead(src)) digest=BitConverter.ToString(hash.ComputeHash(f)).Replace("-","").Substring(0,16);
                 string baseName=Path.GetFileNameWithoutExtension(src);
                 if (baseName.Length>64) baseName="tex_"+i;
-                string name=RigPlan.Unique(baseName+"_"+digest,used,"tex_"+i)+ext;
+                baseName = RigPlan.Unique(baseName,new HashSet<string>(),"tex_"+i);
+                if (baseName.StartsWith(".",StringComparison.Ordinal)) baseName = "tex_" + i;
+                string name=baseName+"_"+digest+ext;
                 string dest=Path.Combine(folder,name);
                 if (File.Exists(dest))
                 {
@@ -81,7 +127,7 @@ namespace PMX2FBX
                         throw new IOException("已有贴图被修改，已保留原文件 "+name);
                 }
                 else File.Copy(src,dest);
-                paths[i]="Textures/"+name;
+                paths[i]=existing[src]="Textures/"+name;
             }
             return paths;
         }

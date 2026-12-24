@@ -26,7 +26,7 @@ namespace PMX2FBX
             EditorUtility.DisplayDialog("PMX2FBX",result,"确定");
         }
 
-        [MenuItem("PMX2FBX/选中 FBX 使用导入的表情法线")]
+        [MenuItem("PMX2FBX/选中 FBX 的表情沿用基础法线")]
         static void FixNormals()
         {
             var imp=AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(Selection.activeObject)) as ModelImporter;
@@ -35,8 +35,8 @@ namespace PMX2FBX
                 EditorUtility.DisplayDialog("PMX2FBX","请在 Project 中选择 FBX 文件。","确定");
                 return;
             }
-            if (!EditorUtility.DisplayDialog("PMX2FBX","将所选 FBX 的 Blend Shape Normals 调为 Import 并重导入。此选项影响全部形态键。","应用","取消")) return;
-            imp.importBlendShapeNormals=ModelImporterNormals.Import;
+            if (!EditorUtility.DisplayDialog("PMX2FBX","将所选 FBX 的 Blend Shape Normals 设为 None，表情沿用基础法线。会重新导入，影响全部形态键。","应用","取消")) return;
+            imp.importBlendShapeNormals=ModelImporterNormals.None;
             imp.SaveAndReimport();
         }
 
@@ -55,7 +55,7 @@ namespace PMX2FBX
                 var s=r.transform.lossyScale;
                 output.Append($"\n{r.name}  网格局部尺寸 {mesh.bounds.size.ToString("F4")}\n世界缩放 {s.ToString("F4")}，骨骼 {r.bones.Length}");
                 if ((s-Vector3.one).sqrMagnitude>1e-6f || maxError>0.001f)
-                    output.Append("\n⚠ 检测到非单位缩放。检查父级和 Blender 导出选项 FBX Units Scale。");
+                    output.Append("\n⚠ 检测到非单位缩放。请检查父物体和 FBX 导入器的 Scale Factor。");
                 if (string.IsNullOrEmpty(silence)) continue;
                 int index=mesh.GetBlendShapeIndex(silence);
                 if (index<0) { output.Append("\n未找到 "+silence); continue; }
@@ -73,7 +73,7 @@ namespace PMX2FBX
                     }
                 }
                 output.Append($"\n{silence} 最大位移 {Mathf.Sqrt(pos):G4}，法线差 {Mathf.Sqrt(normal):G4}");
-                if (normal>1e-8f && pos<1e-12f) output.Append("\n建议把 Blend Shape Normals 设为 Import。");
+                if (normal>1e-8f && pos<1e-12f) output.Append("\n建议把 Blend Shape Normals 设为 None，沿用基础法线。");
             }
             return output.ToString();
         }

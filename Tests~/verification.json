@@ -1,0 +1,54 @@
+{
+  "comparison_tag": "Pmx2Fbx_1.21",
+  "base_commit": "8d39dc53e6b55bf66c71de27d8c02b5fb669ddb0",
+  "package_sha256": "04b893cfd0171c7e1be4e3ea1341bd8c26ef50d8dcd14188b81a8d2b6f7e23f1",
+  "sdk": "com.vrchat.avatars 3.10.5",
+  "test_evidence": {
+    "lipcheckUnity10": [
+      "CHECK_VERSION 2022.3.10f1 has SDK: False",
+      "REGRESSION_PASS 61",
+      "SAMPLE_PASS 90 VRChat False",
+      "ALL_PASSED 2022.3.10f1"
+    ],
+    "lipcheckVClean": [
+      "CHECK_VERSION 2022.3.22f1 has SDK: False",
+      "REGRESSION_PASS 61",
+      "SAMPLE_PASS 90 VRChat False",
+      "ALL_PASSED 2022.3.22f1"
+    ],
+    "lipcheckV": [
+      "CHECK_VERSION 2022.3.22f1 has SDK: True",
+      "REGRESSION_PASS 61",
+      "SAMPLE_PASS 238 VRChat True",
+      "ALL_PASSED 2022.3.22f1"
+    ],
+    "lipcheckV20": [
+      "REGRESSION_PASS 61"
+    ],
+    "vispack": [
+      "PANEL_FLOW_PASS"
+    ],
+    "lipcheckV121": [
+      "MIGRATION_OK all 71 prior files unchanged",
+      "MIGRATION_PASS"
+    ],
+    "lipshots": [
+      "VIS_SCREENSHOTS_PASS",
+      "PANEL_PASS",
+      "VIS_SDK_SCREEN",
+      "FILM_OK"
+    ],
+    "oldmaterials": [
+      "OLDMODEL 阿芙2.0 35 15 98",
+      "OLDCLIPS 箱子 0"
+    ],
+    "stock121": [
+      "Transform '左足首' is not an ancestor of '左足先EX'",
+      "STOCK121 human False materials 35 unique 15 textures 33 shapes 98"
+    ]
+  },
+  "static_compile_only": [
+    "6000.0.32f1",
+    "6000.3.29f1"
+  ]
+}

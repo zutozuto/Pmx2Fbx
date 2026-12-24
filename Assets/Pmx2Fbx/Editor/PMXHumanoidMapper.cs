@@ -40,8 +40,8 @@ namespace PMX2FBX
             { HumanBodyBones.RightFoot,       new List<string>{ "右足首", "右足首D", "右足首EX" } },
             { HumanBodyBones.RightToes,       new List<string>{ "右足つま先", "右足先EX", "右足先" } },
 
-            { HumanBodyBones.LeftEye,         new List<string>{ "左目" } },
-            { HumanBodyBones.RightEye,        new List<string>{ "右目" } },
+            { HumanBodyBones.LeftEye,         new List<string>{ "左目","左眼","LeftEye","Eye.L","Eye_L" } },
+            { HumanBodyBones.RightEye,        new List<string>{ "右目","右眼","RightEye","Eye.R","Eye_R" } },
 
             { HumanBodyBones.LeftThumbProximal,        new List<string>{ "左親指０" } },
             { HumanBodyBones.LeftThumbIntermediate,    new List<string>{ "左親指１" } },
@@ -85,6 +85,18 @@ namespace PMX2FBX
         };
 
         public static int RuleCount => PMXBoneCandidates.Count;
+
+        internal static List<string> MissingRequired(RigPlan plan)
+        {
+            var missing = new List<string>();
+            foreach (var pair in PMXBoneCandidates)
+            {
+                if (HumanTrait.RequiredBone((int)pair.Key) &&
+                    !pair.Value.Exists(n => plan.Aliases.ContainsKey(RigPlan.Key(n))))
+                    missing.Add(pair.Key.ToString());
+            }
+            return missing;
+        }
 
         public static bool ApplyMapping(string fbxAssetPath, out string outReason, out int matchCount, out List<string> missingHumanBones, RigPlan plan = null, bool forceTPose = false, System.Action<string> notify = null)
         {
@@ -188,7 +200,7 @@ namespace PMX2FBX
                 sb.Append("缺少可选骨骼：");
                 sb.Append(string.Join(", ", missingHumanBones));
                 outReason = sb.ToString();
-                Debug.LogWarning($"[PMXHumanoidMapper] 部分成功 {matchCount}/{PMXBoneCandidates.Count}：{outReason} ({fbxAssetPath})");
+                notify?.Invoke(outReason);
             }
             else
             {

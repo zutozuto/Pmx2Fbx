@@ -6,29 +6,153 @@ using System.Text;
 
 namespace PMX2FBX
 {
-    // Serialises the exact FBX 7.4 node subset emitted by FBXWriter. Never reads third-party FBX.
-    internal static class Binary7400
+    // Shared writer for our ASCII and binary FBX 7.4 output. Large arrays go straight to
+    // the stream, never through a giant comma-separated line or a temporary ASCII file.
+    internal sealed class FbxOutput : IDisposable
     {
         const int Version = 7400;
         static readonly CultureInfo Format = CultureInfo.InvariantCulture;
         static readonly byte[] End = new byte[13];
-        static readonly HashSet<string> IntArrays = new HashSet<string> {
-            "PolygonVertexIndex", "NormalsIndex", "UVIndex", "Materials", "Indexes"
-        };
+        readonly BinaryWriter writer;
+        readonly StreamWriter text;
+        readonly Stack<(long start, int count, int bytes)> nodes = new Stack<(long,int,int)>();
+        bool finished;
 
-        public static void Encode(string input, string destination)
+        internal FbxOutput(string path, bool binary)
         {
-            using var reader = new StreamReader(input,Encoding.UTF8);
-            using var writer = new BinaryWriter(File.Create(destination),Encoding.UTF8);
+            var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 131072);
+            if (!binary)
+            {
+                text = new StreamWriter(file, new UTF8Encoding(false), 65536);
+                return;
+            }
+            writer = new BinaryWriter(file, Encoding.UTF8);
             writer.Write(Encoding.ASCII.GetBytes("Kaydara FBX Binary  \0\x1a\0"));
             writer.Write(Version);
-            Nodes(reader,writer,0);
-            writer.Write(new byte[]{250,188,171,9,208,200,212,102,177,118,251,131,28,247,38,126});
-            writer.Write(0);
-            writer.Write(new byte[16-writer.BaseStream.Position%16]);
-            writer.Write(Version);
-            writer.Write(new byte[120]);
-            writer.Write(new byte[]{248,90,140,106,222,245,217,126,236,233,12,227,117,143,41,11});
+        }
+
+        public void Dispose()
+        {
+            text?.Dispose();
+            writer?.Dispose();
+        }
+
+        internal void Finish()
+        {
+            if (finished) return;
+            if (writer != null)
+            {
+                if (nodes.Count != 0) throw new InvalidDataException("FBX block not closed");
+                writer.Write(End);
+                writer.Write(new byte[]{250,188,171,9,208,200,212,102,177,118,251,131,28,247,38,126});
+                writer.Write(0);
+                writer.Write(new byte[16-writer.BaseStream.Position%16]);
+                writer.Write(Version);
+                writer.Write(new byte[120]);
+                writer.Write(new byte[]{248,90,140,106,222,245,217,126,236,233,12,227,117,143,41,11});
+            }
+            finished = true;
+        }
+
+        // Metadata uses only the small grammar emitted by FBXWriter. Never read arbitrary FBX.
+        internal void WriteLine(string line = "")
+        {
+            if (writer == null) { text.WriteLine(line); return; }
+            if (line.IndexOf('\n') >= 0)
+            {
+                foreach (string part in line.Split('\n')) WriteLine(part);
+                return;
+            }
+            line = line.Trim();
+            if (line.Length == 0 || line[0] == ';') return;
+            if (line == "}")
+            {
+                var node = nodes.Pop();
+                writer.Write(End);
+                Close(node.start, node.count, node.bytes);
+                if (nodes.Count == 0 && node.start == 27)
+                {
+                    Metadata(writer,"FileId",'R',new byte[]{40,179,42,235,182,36,204,194,191,200,176,42,169,43,252,241});
+                    Metadata(writer,"CreationTime",'S',Encoding.ASCII.GetBytes("1970-01-01 10:00:00:000"));
+                    Metadata(writer,"Creator",'S',Encoding.ASCII.GetBytes("PMX2FBX"));
+                }
+                return;
+            }
+            int colon = line.IndexOf(':');
+            if (colon <= 0 || colon > 255) throw new InvalidDataException("FBX node");
+            string key = line.Substring(0, colon);
+            bool block = line.EndsWith("{", StringComparison.Ordinal);
+            string raw = line.Substring(colon+1,line.Length-colon-(block?2:1)).Trim();
+            if (raw.StartsWith("*",StringComparison.Ordinal)) throw new InvalidDataException("FBX typed array required");
+            var stream = writer.BaseStream;
+            long start = stream.Position;
+            writer.Write(0); writer.Write(0); writer.Write(0);
+            writer.Write((byte)key.Length);
+            writer.Write(Encoding.ASCII.GetBytes(key));
+            long props = stream.Position;
+            int n = Properties(writer,key,raw);
+            int bytes = checked((int)(stream.Position-props));
+            if (block) nodes.Push((start,n,bytes));
+            else Close(start,n,bytes);
+        }
+
+        void Close(long start,int count,int bytes)
+        {
+            var stream = writer.BaseStream;
+            long end = stream.Position;
+            stream.Position = start;
+            writer.Write(checked((uint)end));
+            writer.Write(count);
+            writer.Write(bytes);
+            stream.Position = end;
+        }
+
+        void BeginArray(string key, int count, bool ints)
+        {
+            if (writer == null)
+            {
+                text.Write("\t\t\t"); text.Write(key); text.Write(": *");
+                text.Write(count.ToString(Format)); text.Write(" {\n\t\t\t\ta: ");
+                return;
+            }
+            int bytes = checked(count * (ints ? 4 : 8));
+            writer.Write(checked((uint)(writer.BaseStream.Position + 13 + key.Length + 13 + bytes)));
+            writer.Write(1); writer.Write(13 + bytes);
+            writer.Write((byte)key.Length); writer.Write(Encoding.ASCII.GetBytes(key));
+            writer.Write((byte)(ints ? 'i' : 'd')); writer.Write(count); writer.Write(0); writer.Write(bytes);
+        }
+
+        internal void Ints(string key,int count,Func<int,int> get)
+        {
+            BeginArray(key,count,true);
+            if (writer != null)
+            {
+                for (int i = 0; i < count; i++) writer.Write(get(i));
+                return;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                if (i > 0) text.Write(',');
+                text.Write(get(i).ToString(Format));
+            }
+            text.WriteLine("\n\t\t\t}");
+        }
+
+        internal void Reals(string key,int count,Func<int,float> get)
+        {
+            BeginArray(key,count,false);
+            for (int i = 0; i < count; i++)
+            {
+                float x = get(i);
+                if (float.IsNaN(x) || float.IsInfinity(x)) throw new InvalidDataException("FBX "+key);
+                if (writer != null) writer.Write((double)x);
+                else
+                {
+                    if (i > 0) text.Write(',');
+                    text.Write(x.ToString("G9",Format));
+                }
+            }
+            if (text != null) text.WriteLine("\n\t\t\t}");
         }
 
         static void Metadata(BinaryWriter w, string key, char kind, byte[] data)
@@ -37,74 +161,6 @@ namespace PMX2FBX
             w.Write(1); w.Write(5+data.Length);
             w.Write((byte)key.Length); w.Write(Encoding.ASCII.GetBytes(key));
             w.Write((byte)kind); w.Write(data.Length); w.Write(data);
-        }
-
-        static void Nodes(StreamReader r, BinaryWriter w, int depth)
-        {
-            if (depth>32) throw new InvalidDataException("FBX nesting");
-            var stream=w.BaseStream;
-            while (true)
-            {
-                string line=r.ReadLine()?.Trim();
-                if (line==null || line=="}")
-                {
-                    if ((line==null)!=(depth==0)) throw new InvalidDataException("FBX block");
-                    w.Write(End);
-                    return;
-                }
-                if (line.Length==0 || line[0]==';') continue;
-                int colon=line.IndexOf(':');
-                if (colon<=0 || colon>255) throw new InvalidDataException("FBX node");
-                string key=line.Substring(0,colon);
-                bool block=line.EndsWith("{",StringComparison.Ordinal);
-                string raw=line.Substring(colon+1,line.Length-colon-(block?2:1)).Trim();
-                long start=stream.Position;
-                w.Write(0);w.Write(0);w.Write(0);
-                w.Write((byte)key.Length);
-                w.Write(Encoding.ASCII.GetBytes(key));
-                long props=stream.Position;
-                int count;
-                bool array=raw.Length>0 && raw[0]=='*';
-                if (array)
-                {
-                    WriteArray(r,w,key,int.Parse(raw.Substring(1),Format));
-                    count=1;
-                }
-                else count=Properties(w,key,raw);
-                int length=checked((int)(stream.Position-props));
-                if (block && !array) Nodes(r,w,depth+1);
-                long end=stream.Position;
-                stream.Position=start;
-                w.Write(checked((uint)end)); w.Write(count); w.Write(length);
-                stream.Position=end;
-                if (depth==0 && key=="FBXHeaderExtension")
-                {
-                    Metadata(w,"FileId",'R',new byte[]{40,179,42,235,182,36,204,194,191,200,176,42,169,43,252,241});
-                    Metadata(w,"CreationTime",'S',Encoding.ASCII.GetBytes("1970-01-01 10:00:00:000"));
-                    Metadata(w,"Creator",'S',Encoding.ASCII.GetBytes("PMX2FBX"));
-                }
-            }
-        }
-
-        static void WriteArray(StreamReader r,BinaryWriter w,string key,int count)
-        {
-            bool ints=IntArrays.Contains(key);
-            w.Write((byte)(ints?'i':'d')); w.Write(count); w.Write(0);
-            w.Write(checked(count*(ints?4:8)));
-            string line=r.ReadLine();
-            int pos=line.IndexOf(':')+1;
-            if (pos==0) throw new InvalidDataException(key);
-            for (int i=0;i<count;i++)
-            {
-                int end=line.IndexOf(',',pos);
-                if (end<0) end=line.Length;
-                string value=line.Substring(pos,end-pos);
-                if (ints) w.Write(int.Parse(value,Format));
-                else w.Write(double.Parse(value,Format));
-                pos=end+1;
-            }
-            if ((count>0 && pos!=line.Length+1) || r.ReadLine()?.Trim()!="}")
-                throw new InvalidDataException(key+" count");
         }
 
         static int Properties(BinaryWriter w,string key,string raw)

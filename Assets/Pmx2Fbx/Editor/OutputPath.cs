@@ -24,6 +24,16 @@ namespace PMX2FBX
                 throw new ArgumentException(@"请输入完整盘符路径，例如 D:\Models，或 Assets\Models");
             string result=Path.GetFullPath(Path.IsPathRooted(p)?p:Path.Combine(Project,p));
             if (result.Length>Path.GetPathRoot(result).Length) result=result.TrimEnd(Path.DirectorySeparatorChar);
+            if (Path.DirectorySeparatorChar == '\\')
+            {
+                string tail = result.Substring(Path.GetPathRoot(result).Length);
+                foreach (string part in tail.Split(Path.DirectorySeparatorChar))
+                {
+                    if (part.Length == 0) continue;
+                    if (part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || part.TrimEnd(' ','.') != part)
+                        throw new ArgumentException("输出路径有无效字符");
+                }
+            }
             if (File.Exists(result)) throw new ArgumentException("目标是文件，请选择目录");
             return result;
         }
@@ -35,10 +45,10 @@ namespace PMX2FBX
                 ? "Assets/"+path.Substring(Assets.Length+1).Replace('\\','/') : null;
         }
 
-        internal static string Draw(string text, GUIStyle buttonStyle, string label)
+        internal static string Draw(string text, GUIStyle buttonStyle, string label, string title)
         {
             EditorGUILayout.BeginHorizontal();
-            text=EditorGUILayout.TextField(text,GUILayout.ExpandWidth(true));
+            text=EditorGUILayout.TextField(text,GUILayout.ExpandWidth(true),GUILayout.Height(21));
             Rect field=GUILayoutUtility.GetLastRect();
             Event e=Event.current;
             if ((e.type==EventType.DragUpdated || e.type==EventType.DragPerform) && field.Contains(e.mousePosition))
@@ -62,12 +72,12 @@ namespace PMX2FBX
                 }
                 e.Use();
             }
-            if (GUILayout.Button(label,buttonStyle,GUILayout.Width(72)))
+            if (GUILayout.Button(label,buttonStyle,GUILayout.Width(80),GUILayout.Height(21)))
             {
                 string start=Assets;
                 try { var path=Resolve(text); if (Directory.Exists(path)) start=path; }
                 catch (Exception) { start=Assets; }
-                string selected=EditorUtility.OpenFolderPanel("选择输出目录",start,"");
+                string selected=EditorUtility.OpenFolderPanel(title,start,"");
                 if (!string.IsNullOrEmpty(selected))
                 {
                     GUI.FocusControl(null);
@@ -76,12 +86,6 @@ namespace PMX2FBX
                 }
             }
             EditorGUILayout.EndHorizontal();
-            try
-            {
-                string full=Resolve(text);
-                EditorGUILayout.HelpBox((AssetPath(full)==null?"仅导出文件  ":"导入 Unity  ")+full,MessageType.None);
-            }
-            catch (Exception ex) { EditorGUILayout.HelpBox(ex.Message,MessageType.Warning); }
             return text;
         }
     }

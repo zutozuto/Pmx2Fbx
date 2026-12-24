@@ -59,6 +59,7 @@ namespace PMX2FBX
             {
                 int len = Count(1, 16777216, "len");
                 if (len == 0) return "";
+                if (enc == 0 && (len & 1) != 0) throw new InvalidDataException("PMX UTF-16 字符串长度无效");
                 byte[] bytes = r.ReadBytes(len);
                 return enc == 0
                     ? Encoding.Unicode.GetString(bytes)
@@ -145,7 +146,7 @@ namespace PMX2FBX
             for (int i = 0; i < texCount; i++) model.Textures[i] = readStr();
 
             // ── Materials ──
-            int matCount = Count(80, 65536, "matCount");
+            int matCount = Count(84, 65536, "matCount");
             model.Materials = new PMXMaterial[matCount];
             int faceOff = 0;
             for (int i = 0; i < matCount; i++)
@@ -159,7 +160,7 @@ namespace PMX2FBX
                 m.Specular = new Color(spec.x, spec.y, spec.z);
                 Vector3 amb = rv3();
                 m.Ambient = new Color(amb.x, amb.y, amb.z);
-                r.ReadByte();
+                m.Flags = r.ReadByte();
                 rv4(); Number();
                 m.TextureIndex = readIdx(tidxSz);
                 readIdx(tidxSz);
@@ -213,6 +214,7 @@ namespace PMX2FBX
             // ── BlendShape ──
             int morphCount = Count(14, 65536, "morphCount");
             var morphList = new List<PMXMorph>(morphCount);
+            long totalOffsets = 0;
             for (int i = 0; i < morphCount; i++)
             {
                 var mo = new PMXMorph();
@@ -220,9 +222,19 @@ namespace PMX2FBX
                 r.ReadByte();
                 mo.Type = r.ReadByte();
                 int offCount = Count(2, 4000000, "offCount");
-                if (mo.Type == 1 && (long)offCount*(vidxSz+12) > file.Length-file.Position)
-                    throw new InvalidDataException("顶点表情长度无效");
-                if (mo.Type > 10) throw new InvalidDataException($"未知 Morph 类型 {mo.Type}");
+                int stride = mo.Type switch
+                {
+                    0 or 9 => morphIdxSz + 4,
+                    1 => vidxSz + 12,
+                    2 => bidxSz + 28,
+                    3 or 4 or 5 or 6 or 7 => vidxSz + 16,
+                    8 => midxSz + 113,
+                    10 => rbIdxSz + 25,
+                    _ => throw new InvalidDataException($"未知 Morph 类型 {mo.Type}")
+                };
+                totalOffsets += offCount;
+                if ((long)offCount * stride > file.Length-file.Position || totalOffsets > 32000000)
+                    throw new InvalidDataException("表情数据不完整或超过读取上限");
                 if (mo.Type == 0)
                 {
                     mo.GroupIds = new int[offCount];
@@ -243,13 +255,26 @@ namespace PMX2FBX
                         mo.Offsets[j] = new PMXVertexOffset { VertexIndex = vertex, Offset = rv3() };
                     }
                 }
+                else if (mo.Type == 2)
+                {
+                    mo.BoneOffsets = new PMXBoneOffset[offCount];
+                    for (int j = 0; j < offCount; j++)
+                    {
+                        int bone = readIdx(bidxSz);
+                        var delta = rv3();
+                        var rot = rv4();
+                        if ((uint)bone >= boneCount || rot.sqrMagnitude < 1e-10f || float.IsInfinity(rot.sqrMagnitude))
+                            throw new InvalidDataException("骨骼表情的骨骼编号或旋转无效");
+                        mo.BoneOffsets[j] = new PMXBoneOffset { BoneIndex=bone, Translation=delta,
+                            Rotation=new Quaternion(rot.x,rot.y,rot.z,rot.w).normalized };
+                    }
+                }
                 else
                 {
                     for (int j = 0; j < offCount; j++)
                     {
                         switch (mo.Type)
                         {
-                            case 2: readIdx(bidxSz); rv3(); rv4(); break;
                             case 3: case 4: case 5: case 6: case 7: readVertex(); rv4(); break;
                             case 8: readIdx(midxSz); r.ReadByte(); rv4(); rv3(); Number(); rv3(); rv4(); Number(); rv4(); rv4(); rv4();  break;
                             case 9: readIdx(morphIdxSz); Number(); break;

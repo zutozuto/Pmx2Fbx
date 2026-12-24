@@ -9,14 +9,15 @@ namespace PMX2FBX
     [Serializable]
     internal class FaceSettings
     {
-        public bool viewpoint=true, vowels=true, approximate=false, eyes=true, blink=true;
+        public bool viewpoint=true, vowels=true, eyes=true, blink=true;
         public float forwardCm=0.5f, up=10f, down=12f, left=15f, right=15f;
     }
 
     internal static class AvatarFace
     {
-        static readonly string[] Slots={"sil","PP","FF","TH","DD","kk","CH","SS","nn","RR","aa","E","ih","oh","ou"};
-        static readonly string[][] Vowels={
+        internal static readonly string[] StandardVowels=VisemePlan.VowelSlots.Select(VisemePlan.Name).ToArray();
+        internal static readonly string[] BlinkAliases={"まばたき","瞬き","瞬く","Blink","EyeBlink","EyesClosed","eye_close","BlinkBoth","眨眼","闭眼","まばたきA"};
+        internal static readonly string[][] VowelAliases={
             new[]{"あ","ア","A","aa","mouth_a","口あ","口_A"},
             new[]{"い","イ","I","ih","mouth_i","口い","口_I"},
             new[]{"う","ウ","U","ou","mouth_u","口う","口_U"},
@@ -24,8 +25,9 @@ namespace PMX2FBX
             new[]{"お","オ","O","oh","mouth_o","口お","口_O"}
         };
 
-        internal static string Setup(Component descriptor, string silence, FBXWriterOptions export, FaceSettings settings)
+        internal static string Setup(Component descriptor, string silence, FBXWriterOptions export, FaceSettings settings, ConvertResult result=null)
         {
+            if (settings == null) settings=new FaceSettings();
             var root=descriptor.transform;
             var log=new List<string>();
             using var so=new SerializedObject(descriptor);
@@ -87,39 +89,49 @@ namespace PMX2FBX
                 return null;
             }
 
-            if (mesh!=null && mesh.blendShapeCount>0)
+            bool useMouth=settings.vowels && (export==null || export.WriteMorphs);
+            if (useMouth && result!=null) result.VisemeCount=0;
+            if (useMouth && mesh!=null && mesh.blendShapeCount>0)
             {
-                string[] keys=Slots.Select(s=>Shape("vrc.v_"+s)).ToArray();
-                keys[0]=Shape(silence)??keys[0]??Shape("sil","silence");
-                if (settings.vowels)
+                var keys=new string[VisemePlan.Slots.Length];
+                if (export?.VisemeNames!=null)
                 {
-                    // aa, E, ih, oh, ou in VRC order.
-                    int[] vowels={0,3,1,4,2};
-                    for(int i=0;i<vowels.Length;i++)
-                        keys[10+i]??=Shape(Vowels[vowels[i]]);
-                    if (settings.approximate)
+                    // Bind the names Unity actually imported, never a substitute vowel.
+                    for (int i=0;i<keys.Length;i++)
                     {
-                        int[] substitutes={0,12,12,11,10,12,12,12,13};
-                        for (int i=0;i<substitutes.Length;i++) keys[i+1]??=keys[substitutes[i]];
+                        string name=VisemePlan.Name(i);
+                        if (export.VisemeNames.ContainsValue(name) && mesh.GetBlendShapeIndex(name)>=0) keys[i]=name;
                     }
                 }
+                else
+                {
+                    // A previously exported FBX can still be configured in place.
+                    for (int i=0;i<keys.Length;i++) keys[i]=Shape(VisemePlan.Name(i));
+                    keys[0]=Shape(silence)??keys[0]??Shape("sil","silence");
+                    for (int i=0;i<5;i++) keys[VisemePlan.VowelSlots[i]]??=Shape(VowelAliases[i]);
+                }
+                bool hasSpeech=keys.Skip(1).Any(k=>k!=null && k!=keys[0]);
                 var mode=so.FindProperty("lipSync");
                 var renderer=so.FindProperty("VisemeSkinnedMesh");
                 var slots=so.FindProperty("VisemeBlendShapes");
                 int id=mode==null?-1:Array.IndexOf(mode.enumNames,"VisemeBlendShape");
                 int hits=keys.Count(k=>k!=null);
-                if (hits>0 && id>=0 && renderer!=null && slots!=null && slots.isArray)
+                if (hasSpeech && id>=0 && renderer!=null && slots!=null && slots.isArray)
                 {
                     mode.enumValueIndex=id;
                     renderer.objectReferenceValue=face;
                     slots.arraySize=keys.Length;
                     for(int i=0;i<keys.Length;i++) slots.GetArrayElementAtIndex(i).stringValue=keys[i]??"";
+                    if (result!=null) result.VisemeCount=hits;
+                    if (export?.VisemeNames!=null && hits!=export.VisemeNames.Count)
+                        result?.Warn("部分口型未能导入 Unity，请检查 FBX 的 BlendShapes。");
                     log.Add($"口型 {hits}/15  "+string.Join("  ",Enumerable.Range(0,15)
-                        .Where(i=>keys[i]!=null).Select(i=>Slots[i]+"="+keys[i])));
+                        .Where(i=>keys[i]!=null).Select(i=>VisemePlan.Slots[i]+"="+keys[i])));
                 }
-                else log.Add("未匹配口型或 SDK 字段不兼容，请手动核对。");
+                else if (hasSpeech) result?.Warn("SDK 口型字段不兼容，未绑定口型。");
+                else log.Add("没有可用的发音口型，跳过口型设置。");
             }
-            else log.Add("没有可用的形态键，跳过口型和眨眼。");
+            else if (useMouth) log.Add("没有可用的形态键，跳过口型。");
 
             var enable=so.FindProperty("enableEyeLook");
             var eye=so.FindProperty("customEyeLookSettings");
@@ -141,7 +153,7 @@ namespace PMX2FBX
                 else if (settings.eyes) log.Add("未找到两根独立眼骨，跳过眼球旋转。");
                 if (settings.blink && mesh!=null)
                 {
-                    string blink=Shape("まばたき","瞬き","瞬く","Blink","EyeBlink","EyesClosed","eye_close","BlinkBoth","眨眼","闭眼","まばたきA");
+                    string blink=Shape(BlinkAliases);
                     var type=eye.FindPropertyRelative("eyelidType");
                     var renderer=eye.FindPropertyRelative("eyelidsSkinnedMesh");
                     var ids=eye.FindPropertyRelative("eyelidsBlendshapes");
@@ -168,7 +180,7 @@ namespace PMX2FBX
 
         // Estimate front of the visible eyes from the skin, bounded by the eye spacing.
         // Unity's mesh CPU arrays can be accessed by editor scripts outside Play mode.
-        static float EyeDepth(Transform root,SkinnedMeshRenderer face,Transform l,Transform r,float z,float width)
+        internal static float EyeDepth(Transform root,SkinnedMeshRenderer face,Transform l,Transform r,float z,float width)
         {
             if (!face || !face.sharedMesh || Application.isPlaying || width<1e-5f) return z;
             var bones=face.bones;

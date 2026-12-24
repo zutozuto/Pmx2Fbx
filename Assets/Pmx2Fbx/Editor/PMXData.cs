@@ -30,6 +30,7 @@ namespace PMX2FBX
         public float  SpecularPower;
         public Color  Ambient;
         public int    TextureIndex;
+        public byte Flags;
         public int    FaceOffset;
         public int    FaceCount;
     }
@@ -53,6 +54,14 @@ namespace PMX2FBX
         public int[] GroupIds;
         public float[] GroupWeights;
         public PMXVertexOffset[] Offsets;
+        public PMXBoneOffset[] BoneOffsets;
+    }
+
+    public struct PMXBoneOffset
+    {
+        public int BoneIndex;
+        public Vector3 Translation;
+        public Quaternion Rotation;
     }
 
     public struct PMXVertexOffset
